@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>กรอกภาระงาน P4P</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+</head><body>
+<div id="auth" class="auth"></div>
+<div id="app" hidden>
+<header><div class="wrap"><h1>กรอกภาระงาน P4P</h1>
+<label id="lblP">ผู้ปฏิบัติงาน <select id="selP"></select></label>
+<label>เดือน <select id="selM"></select><select id="selY" aria-label="ปี พ.ศ."></select></label>
+<div class="who"><span id="meName"></span><button id="out">ออกจากระบบ</button></div></div></header>
+<nav><div class="wrap" role="tablist" id="tabs"></div></nav>
+<main><div class="wrap" id="view"></div></main>
+</div>
+<div class="foot" id="foot" style="display:none"></div>
+<div id="print" hidden></div>
+<dialog id="dlg"><div id="dlgT"></div><form method="dialog"><button value="no" id="dlgN">ยกเลิก</button><button value="yes" class="pri" id="dlgY">ตกลง</button></form></dialog>
+<noscript>เว็บนี้ต้องเปิด JavaScript</noscript>
+<script src="config.js"></script><script src="acts.js"></script><script src="app.js"></script>
+</body></html>
