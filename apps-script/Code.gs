@@ -9,6 +9,7 @@ var SHEETS = {
   conf: { name: 'ตั้งค่า', head: ['key', 'json'] },
   log: { name: 'บันทึก', head: ['at', 'username', 'action', 'detail'] }
 };
+var RECALLED = 'ดึงกลับมาแก้';
 var SESSION_HOURS = 12, MAX_FAIL = 5, LOCK_SECONDS = 900, HASH_ROUNDS = 300, MIN_PW = 8, GROUPS = 12;
 
 /* ---------- เมนูใน Google Sheet ---------- */
@@ -72,7 +73,7 @@ var ACTIONS = {
   save: { write: true, run: save_ }, submit: { write: true, run: submit_ }, recall: { write: true, run: recall_ },
   review: { write: true, admin: true, run: review_ },
   userSave: { write: true, admin: true, run: userSave_ }, userReset: { write: true, admin: true, run: userReset_ },
-  confSave: { write: true, admin: true, run: confSave_ }, logs: { admin: true, run: logs_ }
+  confSave: { write: true, admin: true, run: confSave_ }, logs: { run: logs_ }
 };
 
 /* ---------- เข้าสู่ระบบ ---------- */
@@ -143,9 +144,19 @@ function month_(me, q) {
     var x = r.key.split('|');
     return (x[1] === k || x[1] === prev) && (me.role === 'admin' || x[0] === me.id);
   }).map(rec_);
-  return { recs: recs, pay: me.role === 'admin' ? conf_('pay|' + k, null) : null };
+  var pay = conf_('pay|' + k, null);
+  if (pay && me.role !== 'admin') { // เจ้าหน้าที่เห็นเฉพาะเงินของตัวเอง
+    var own = {};
+    if (pay.adm[me.id]) own[me.id] = pay.adm[me.id];
+    pay = { rate: pay.rate, adm: own };
+  }
+  return { recs: recs, pay: pay };
 }
-function logs_() { return { logs: rows_('log').slice(-200).reverse().map(function (r) { return [r.at, r.username, r.action, r.detail]; }) }; }
+// เจ้าหน้าที่เห็นเฉพาะรายการที่ตัวเองทำ หรือที่คนอื่นทำกับข้อมูลของตัวเอง (detail ขึ้นต้นด้วยชื่อผู้ใช้ ซึ่งไม่มีเว้นวรรค)
+var ABOUT_USER = ['แก้งาน', 'ส่งตรวจ', 'ดึงกลับมาแก้', 'รับรอง', 'ส่งกลับแก้', 'เพิ่มผู้ใช้', 'แก้ผู้ใช้', 'รีเซ็ตรหัสผ่าน'];
+function logs_(me) { return { logs: rows_('log').filter(function (r) {
+  return me.role === 'admin' || (r.username === me.username && r.action !== 'ตั้งแอดมิน') || (ABOUT_USER.indexOf(r.action) >= 0 && r.detail.split(' ')[0] === me.username);
+}).slice(-200).reverse().map(function (r) { return [r.at, r.username, r.action, r.detail]; }) }; }
 function pub_(u) { return { id: u.id, username: u.username, name: u.name, pos: u.pos, g: Number(u.g), role: u.role, active: u.active === 'y', p4p: u.p4p === 'y', must: u.must === 'y' }; }
 function rec_(r) { return { key: r.key, rec: JSON.parse(r.rec), meta: { status: r.status, ver: Number(r.ver), by: r.by, at: r.at, note: r.note } }; }
 
@@ -174,7 +185,11 @@ function save_(me, q) {
   open_(t); version_(t, q);
   var s = JSON.stringify(cleanRec_(q.rec, t.ym));
   if (s.length > 45000) throw fail_('ข้อมูลเดือนนี้ใหญ่เกินไป', 'bad');
-  if (me.id !== t.user.id) log_(me.username, 'แก้งานแทน', t.user.username + ' ' + t.ym);
+  // จดว่าแก้ช่องไหนจากเท่าไรเป็นเท่าไร เมื่อคนอื่นแก้ให้ หรือแก้หลังถูกส่งกลับหรือดึงกลับ
+  if (me.id !== t.user.id || (t.row && (t.row.status === 'returned' || t.row.note === RECALLED))) {
+    var d = diff_(t.row ? JSON.parse(t.row.rec) : { c: {}, st: {} }, JSON.parse(s));
+    if (d) log_(me.username, 'แก้งาน', t.user.username + ' ' + t.ym + ' ' + d);
+  }
   return put_(me, t, { rec: s });
 }
 function submit_(me, q) {
@@ -188,7 +203,7 @@ function recall_(me, q) {
   var t = target_(me, q);
   if (!t.row || t.row.status !== 'submitted') throw fail_('ดึงกลับได้เฉพาะที่ส่งตรวจและยังไม่รับรอง', 'bad');
   log_(me.username, 'ดึงกลับมาแก้', t.user.username + ' ' + t.ym);
-  return put_(me, t, { status: 'draft' });
+  return put_(me, t, { status: 'draft', note: RECALLED });
 }
 function review_(me, q) {
   var t = target_(me, q), ok = q.result === 'approve';
@@ -201,6 +216,13 @@ function review_(me, q) {
   var note = ok ? '' : text_(q.note, 300, false);
   log_(me.username, ok ? 'รับรอง' : 'ส่งกลับแก้', t.user.username + ' ' + t.ym + (note ? ' ' + note : ''));
   return put_(me, t, { status: ok ? 'approved' : 'returned', note: note });
+}
+function diff_(a, b) {
+  var o = [];
+  var cmp = function (x, y, label) { Object.keys(Object.assign({}, x, y)).forEach(function (d) { if (x[d] !== y[d]) o.push(label + ' วันที่ ' + d + ': ' + (x[d] || 0) + ' > ' + (y[d] || 0)); }); };
+  Object.keys(Object.assign({}, a.c, b.c)).forEach(function (id) { cmp(a.c[id] || {}, b.c[id] || {}, '[' + id + ']'); });
+  if (JSON.stringify(a.st) !== JSON.stringify(b.st)) o.push('แก้วันลา/วันหยุด');
+  return o.length > 30 ? o.slice(0, 30).join(', ') + ' และอีก ' + (o.length - 30) + ' ช่อง' : o.join(', ');
 }
 function cleanRec_(x, k) {
   var p = k.split('-').map(Number), D = new Date(p[0], p[1], 0).getDate(), o = { c: {}, st: {}, mt: [] };

@@ -42,7 +42,7 @@ test('เจ้าหน้าที่เห็นและแก้ได้�
 });
 test('คำสั่งแอดมินใช้ได้เฉพาะแอดมิน', () => {
   const x = ready();
-  for (const a of ['review', 'userSave', 'userReset', 'confSave', 'logs']) assert.equal(x.g.call(a, { token: x.s, pid: x.a.user.id, ym, id: x.b.user.id, user: { id: x.a.user.id, name: 'x', g: 3, role: 'admin' }, key: 'set' }).code, 'denied', a);
+  for (const a of ['review', 'userSave', 'userReset', 'confSave']) assert.equal(x.g.call(a, { token: x.s, pid: x.a.user.id, ym, id: x.b.user.id, user: { id: x.a.user.id, name: 'x', g: 3, role: 'admin' }, key: 'set' }).code, 'denied', a);
   for (const a of ['constructor', '__proto__', 'toString', 'makeAdmin_']) assert.equal(x.g.call(a, { token: x.A }).code, 'bad');
 });
 test('ส่งตรวจ ล็อก ส่งกลับ รับรอง', () => {
@@ -98,4 +98,27 @@ test('แอดมินคนสุดท้ายถอนตัวเอง�
 test('รหัสผ่านไม่ถูกเก็บเป็นข้อความ', () => {
   const x = ready();
   assert.ok(!JSON.stringify(x.g.sheets).includes('staffpass1'));
+});
+test('เจ้าหน้าที่เห็นเงินและประวัติเฉพาะของตัวเอง', () => {
+  const x = ready(), p = { pid: x.a.user.id, ym };
+  x.g.call('confSave', { token: x.A, key: 'pay', ym, data: { rate: '5', adm: { [x.a.user.id]: '100', [x.b.user.id]: '999' } } });
+  assert.deepEqual(x.g.call('month', { token: x.s, ym }).pay, { rate: '5', adm: { [x.a.user.id]: '100' } });
+  x.g.call('save', { token: x.A, ...p, ver: 0, rec });
+  const s = JSON.stringify(x.g.call('logs', { token: x.s }).logs), t = JSON.stringify(x.g.call('logs', { token: x.t }).logs);
+  assert.match(s, /\[r136\] วันที่ 1: 0 > 40/);
+  assert.ok(!/somsri|pay\|/.test(s) && !/somchai|pay\|/.test(t));
+  assert.ok(x.g.call('logs', { token: x.A }).logs.some(l => l[3].startsWith('pay|')));
+});
+test('แก้หลังถูกส่งกลับหรือดึงกลับ ถูกจดในประวัติ', () => {
+  const x = ready(), p = { token: x.s, pid: x.a.user.id, ym }, edits = () => x.g.call('logs', { token: x.s }).logs.filter(l => l[2] === 'แก้งาน').length;
+  let v = x.g.call('save', { ...p, ver: 0, rec }).meta.ver;
+  assert.equal(edits(), 0, 'ร่างแรกไม่จด');
+  v = x.g.call('submit', { ...p, ver: v }).meta.ver;
+  v = x.g.call('recall', p).meta.ver;
+  v = x.g.call('save', { ...p, ver: v, rec: { ...rec, c: { r136: { 1: 30 } } } }).meta.ver;
+  assert.equal(edits(), 1);
+  v = x.g.call('submit', { ...p, ver: v }).meta.ver;
+  v = x.g.call('review', { ...p, token: x.A, ver: v, result: 'return', note: 'แก้' }).meta.ver;
+  x.g.call('save', { ...p, ver: v, rec });
+  assert.equal(edits(), 2);
 });
